@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:13
+    environment:
+      POSTGRES_DB: credit_approval_db
+      POSTGRES_USER: postgres # Confirmed: 'postgres'
+      POSTGRES_PASSWORD: root     # Confirmed: 'root'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data/
+    ports:
+      - "5432:5432" # Expose for local access if needed, remove in production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d credit_approval_db"] # Confirmed user
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy # Wait for DB to be healthy
+    environment:
+      # These should match your settings.py DATABASES config
+      DATABASE_NAME: credit_approval_db
+      DATABASE_USER: postgres # Confirmed: 'postgres'
+      DATABASE_PASSWORD: root     # Confirmed: 'root'
+      DATABASE_HOST: db         # Keep 'db' for Docker networking
+      DATABASE_PORT: 5432
+
+  worker:
+    build: .
+    command: python manage.py process_tasks
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started # Worker needs web to be up to schedule tasks initially
+    environment:
+      DATABASE_NAME: credit_approval_db
+      DATABASE_USER: postgres # Confirmed: 'postgres'
+      DATABASE_PASSWORD: root     # Confirmed: 'root'
+      DATABASE_HOST: db         # Keep 'db' for Docker networking
+      DATABASE_PORT: 5432
+
+volumes:
+  postgres_data:
